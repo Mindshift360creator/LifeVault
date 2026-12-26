@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {derive,seal,openEnvelope,parseEnvelope,makeSalt,generatePassword} from './crypto.js';
+const pass='fictional master passphrase 123';
+const salt=makeSalt(),key=await derive(pass,salt),value={version:1,autoLock:60,entries:[{name:'Fictional example',password:'not-a-real-password'}]};
+const env=await seal(value,key,salt,'vault'),raw=JSON.stringify(env);
+assert.ok(!raw.includes('not-a-real-password')&&!raw.includes('Fictional example'));
+assert.deepEqual(await openEnvelope(parseEnvelope(raw,'vault'),key),value);
+assert.notEqual((await seal(value,key,salt,'vault')).iv,env.iv);
+await assert.rejects(openEnvelope(env,await derive('wrong passphrase',salt)));
+const bytes=Uint8Array.from(atob(env.data),c=>c.charCodeAt(0));bytes[0]^=1;
+await assert.rejects(openEnvelope({...env,data:btoa(String.fromCharCode(...bytes))},key));
+assert.throws(()=>parseEnvelope(raw,'share'));
+const shareSalt=makeSalt(),shareKey=await derive('fictional share passphrase',shareSalt);
+let share=await seal({version:1,entries:value.entries},shareKey,shareSalt,'share');
+assert.deepEqual(await openEnvelope(parseEnvelope(JSON.stringify(share),'share'),shareKey),{version:1,entries:value.entries});
+assert.equal(generatePassword().length,24);
+console.log('Passed: encryption, decryption, no plaintext container, fresh IV, wrong passphrase rejection, tamper rejection, share separation, generated password.');

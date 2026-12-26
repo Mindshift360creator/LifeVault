@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "4J Vault — Private Organizer",
+  "short_name": "4J Vault",
+  "description": "A local-first prototype for sorting logins, user profiles and bills.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F7F5",
+  "theme_color": "#102B2C",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}
+  ]
+}
