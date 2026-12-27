@@ -1,0 +1,8 @@
+node_modules/
+playwright-report/
+test-results/
+*.4jvault
+*.4jvault2
+*.4jshare
+*.4jpacket
+*.ics
