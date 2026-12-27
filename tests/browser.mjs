@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
+import * as v1 from '../crypto.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -24,7 +25,18 @@ try{
  const stored=await page.evaluate(()=>localStorage.getItem('4j-vault-encrypted-v1'));assert.ok(!stored.includes('FICTITIOUS-SECRET')&&!stored.includes('Fictional monthly bill'));
  await page.getByRole('button',{name:'Lock / switch',exact:true}).click();await page.getByRole('heading',{name:'Unlock your vault'}).waitFor();assert.ok(!(await page.locator('body').innerText()).includes('Fictional monthly bill'));await page.locator('#master').fill('wrong fictional');await page.getByRole('button',{name:'Unlock vault'}).click();await page.getByRole('alert').filter({hasText:'Could not unlock'}).waitFor();
  await page.getByRole('button',{name:'＋ New vault'}).click();await page.locator('#vault-label').fill('Second test vault');const pass2='independent fictional passphrase 456!';await page.locator('#master').fill(pass2);await page.locator('#confirm').fill(pass2);await page.getByRole('button',{name:'Create encrypted vault'}).click();await page.getByText('Your vault is empty',{exact:true}).waitFor();assert.equal(await page.locator('.entry-row').count(),0);
- await page.getByRole('button',{name:'Import share'}).click();await page.locator('#import-file').setInputFiles(sharePath);await page.locator('#import-pass').fill(sharePass);await page.getByRole('button',{name:'Decrypt and review'}).click();await page.getByText('Fictional instructions',{exact:true}).waitFor();await page.getByRole('button',{name:'Import selected copies'}).click();await page.getByText('Fictional monthly bill',{exact:true}).waitFor();assert.equal(await page.locator('.entry-row').count(),1);
+ await page.getByRole('button',{name:'Import share'}).click();await page.locator('#import-file').setInputFiles(sharePath);await page.locator('#import-pass').fill(sharePass);await page.getByRole('button',{name:'Decrypt and review'}).click();await page.getByText('Fictional instructions',{exact:true}).waitFor();await page.getByRole('button',{name:'Import selected copies'}).click();await page.locator('dialog').waitFor({state:'hidden'});await page.locator('.entry-row').filter({hasText:'Fictional monthly bill'}).waitFor();assert.equal(await page.locator('.entry-row').count(),1);
  await page.getByRole('button',{name:'Settings and backups'}).click();await page.getByRole('button',{name:'Change passphrase'}).click();await page.locator('#current-master').fill(pass2);const rotated='fictional rotated passphrase 789!';await page.locator('#new-master').fill(rotated);await page.locator('#new-confirm').fill(rotated);await page.getByRole('button',{name:'Re-encrypt vault'}).click();await page.getByText('Master passphrase changed.',{exact:false}).waitFor();await page.getByRole('button',{name:'Lock / switch',exact:true}).click();await page.locator('#master').fill(rotated);await page.getByRole('button',{name:'Unlock vault'}).click();await page.getByText('Fictional monthly bill',{exact:true}).waitFor();
- await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile layout should not overflow');assert.equal(errors.length,0,JSON.stringify(errors));console.log('Browser regression passed: vault create, filter, add recurring bill, payment advancement, share/packet review, lock, wrong pass, independent vault, password rotation, mobile overflow.');
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile layout should not overflow');assert.equal(errors.length,0,JSON.stringify(errors));
+ // Exercise a genuine V1 envelope made from fictional values in a separate browser context.
+ const legacyCtx=await browser.newContext({locale:'en-US'}),legacy=await legacyCtx.newPage();
+ const oldPass='fictional browser migration passphrase',oldSalt=v1.makeSalt(),oldKey=await v1.derive(oldPass,oldSalt);
+ const oldRecord={id:'legacy-test',name:'Fictional V1 electricity',owner:'Test profile',category:'Personal',type:'Bill',username:'demo@example.invalid',password:'SYNTHETIC-V1-ONLY',website:'https://example.com',due:'2027-01-31',status:'Unpaid',notes:'fictional migration',updated:'2026-12-26T12:00:00.000Z'};
+ const oldRaw=JSON.stringify(await v1.seal({version:1,autoLock:60,entries:[oldRecord]},oldKey,oldSalt,'vault'));
+ await legacy.goto(base);await legacy.evaluate(raw=>localStorage.setItem('4j-vault-encrypted-v1',raw),oldRaw);await legacy.reload();
+ await legacy.getByRole('heading',{name:'Unlock your vault'}).waitFor();await legacy.locator('#master').fill(oldPass);await legacy.getByRole('button',{name:'Unlock vault'}).click();
+ await legacy.locator('.entry-row').filter({hasText:oldRecord.name}).waitFor();assert.equal(await legacy.evaluate(()=>localStorage.getItem('4j-vault-encrypted-v1')),oldRaw);
+ await legacy.locator('.entry-row').filter({hasText:oldRecord.name}).getByRole('button',{name:'View'}).click();await legacy.getByRole('button',{name:'Show password'}).click();assert.equal(await legacy.locator('#secret-display').textContent(),oldRecord.password);
+ await legacyCtx.close();
+ console.log('Browser regression passed: actual V1 envelope unlock,  vault create, filter, add recurring bill, payment advancement, share/packet review, lock, wrong pass, independent vault, password rotation, mobile overflow.');
 }finally{await browser?.close();server.kill();await rm(temp,{recursive:true,force:true})}
